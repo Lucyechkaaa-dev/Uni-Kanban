@@ -127,6 +127,10 @@ psql -h localhost -U postgres -d kanban -f db/migrations/001_rename_task_tables_
 Fresh databases need nothing — the schema is created on first start. Do not rely on
 `hibernate.hbm2ddl.auto=update` to rename tables: it creates empty duplicates instead.
 
+Tags, card colors and comments need no manual step: the new tables (`board_tags`, `task_tags`, `task_comments`)
+and the `tasks.color` column are added on start, and the old single tag of each card (`tasks.tag`) is moved
+into its tag list and into the tags of its board automatically (`LegacyTagMigration`, run by the launcher).
+
 ### 3. Build & Test
 To build the project and execute the test suite:
 
