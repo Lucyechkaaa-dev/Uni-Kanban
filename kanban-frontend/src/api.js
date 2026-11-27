@@ -8,8 +8,9 @@
 // The structures of the data (User, Task, Column, Board ...) are classes in ./models; they also translate
 // the names of the backend (title, number ...) into the names the screen uses (name, code ...).
 
-import { API_BASE, HTTP, MESSAGES } from './constants';
-import { Board, BoardSummary, Member, Task, User } from './models';
+import { API_BASE, CLIENT_ID_HEADER, HTTP, MESSAGES } from './constants';
+import { Board, BoardSummary, Comment, Member, Task, User } from './models';
+import { makeId } from './utils';
 
 export class ApiError extends Error {
     constructor(status, message) {
@@ -18,14 +19,42 @@ export class ApiError extends Error {
     }
 }
 
+/**
+ * A random id of this browser tab. Every request carries it, and every live event says which tab caused it:
+ * this tab already shows its own changes, so it skips their echo instead of reading them again (useBoardEvents).
+ * crypto.randomUUID exists only on https and localhost; the fallback is just as good for telling tabs apart.
+ */
+export const CLIENT_ID = globalThis.crypto?.randomUUID?.() ?? makeId().replace(/[^A-Za-z0-9-]/g, '');
+
 // App.jsx sets this: called when the backend says "401" in the middle of the work
 let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (handler) => {
     onUnauthorized = handler;
 };
 
-async function request(method, path, body) {
-    const headers = {};
+// Reads (GET) of the same address that are under way share one request. React runs the effects of a page twice
+// in development (StrictMode), and several parts of the page may ask for the same thing at the same moment:
+// without this, the dev tools show every request twice. A change (POST, PUT, DELETE) ends the sharing,
+// so a read that starts after a change always gets a fresh answer.
+const pendingReads = new Map(); // path -> Promise of the answer
+
+function request(method, path, body) {
+    if (method !== 'GET') {
+        pendingReads.clear();
+        return send(method, path, body);
+    }
+    let pending = pendingReads.get(path);
+    if (!pending) {
+        pending = send(method, path).finally(() => {
+            if (pendingReads.get(path) === pending) pendingReads.delete(path);
+        });
+        pendingReads.set(path, pending);
+    }
+    return pending;
+}
+
+async function send(method, path, body) {
+    const headers = { [CLIENT_ID_HEADER]: CLIENT_ID };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     let response;
@@ -72,11 +101,17 @@ export const api = {
         return [...mine.map(BoardSummary.fromOwned), ...shared.map(BoardSummary.fromShared)];
     },
 
+    // a new board of the user, with the default columns
+    createBoard: async (name) => BoardSummary.fromOwned(await request('POST', '/boards', { name })),
+
     async board(id) {
         return Board.fromApi(await request('GET', `/boards/${id}`));
     },
 
     renameBoard: (id, name) => request('PUT', `/boards/${id}`, { name }),
+
+    // a tag off the board and off all its cards
+    deleteTag: (boardId, name) => request('DELETE', `/boards/${boardId}/tags?name=${encodeURIComponent(name)}`),
 
     // one card as the server stores it now (for live updates)
     card: async (id) => Task.fromApi(await request('GET', `/tasks/${id}`)),
@@ -100,13 +135,23 @@ export const api = {
     },
 
     // the number (TASK-5) and the id are given by the server, so a new card is shown from the answer
-    async createTask(columnId, form, assigneeId) {
-        return Task.fromApi(await request('POST', `/columns/${columnId}/tasks`, { ...Task.toRequest(form), assigneeId }));
-    },
+    createTask: async (columnId, form) =>
+        Task.fromApi(await request('POST', `/columns/${columnId}/tasks`, Task.toRequest(form))),
 
-    updateTask: (id, form) => request('PUT', `/tasks/${id}`, Task.toRequest(form)),
+    // the answer is the card as stored (tags in the spelling of the board, the name of the assignee ...)
+    updateTask: async (id, form) => Task.fromApi(await request('PUT', `/tasks/${id}`, Task.toRequest(form))),
 
-    moveTask: (id, columnId) => request('PUT', `/tasks/${id}/move`, { columnId }),
+    // position: the place in the column (0 = on top, counted without the card), null = at the end
+    moveTask: (id, columnId, position) => request('PUT', `/tasks/${id}/move`, { columnId, position }),
 
     deleteTask: (id) => request('DELETE', `/tasks/${id}`),
+
+    // comments under a card, oldest first
+    async comments(taskId) {
+        return (await request('GET', `/tasks/${taskId}/comments`)).map(Comment.fromApi);
+    },
+
+    addComment: async (taskId, text) => Comment.fromApi(await request('POST', `/tasks/${taskId}/comments`, { text })),
+
+    deleteComment: (id) => request('DELETE', `/comments/${id}`),
 };

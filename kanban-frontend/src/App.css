@@ -11,6 +11,9 @@
   --tag-bg: #f1f5f9;
   --input-bg: #ffffff;
   --focus-ring: rgba(39, 84, 56, 0.25);
+  --drop-color: #3b82f6;
+  --drop-ring: rgba(59, 130, 246, 0.25);
+  --danger: #dc2626;
 }
 
 [data-theme="dark"] {
@@ -26,6 +29,9 @@
   --tag-bg: #334155;
   --input-bg: #1e293b;
   --focus-ring: rgba(34, 197, 94, 0.35);
+  --drop-color: #60a5fa;
+  --drop-ring: rgba(96, 165, 250, 0.3);
+  --danger: #f87171;
 }
 
 html, body, #root {
@@ -204,6 +210,12 @@ body {
   padding: 16px;
 }
 
+.sidebar-top {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .sidebar-top .logo-area {
   display: flex;
   align-items: center;
@@ -225,9 +237,45 @@ body {
   cursor: pointer;
 }
 
+a.nav-item {
+  text-decoration: none;
+}
+
+.nav-item:hover {
+  color: var(--text-primary);
+}
+
 .nav-item.active {
   background-color: var(--tag-bg);
   color: var(--text-primary);
+}
+
+.nav-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 0 4px 0 12px;
+}
+
+.sidebar-group {
+  margin-top: 12px;
+  padding-left: 12px;
+}
+
+.new-board-form {
+  padding: 6px 4px 8px;
+}
+
+.new-board-form .edit-actions {
+  margin-top: 6px;
 }
 
 .user-profile {
@@ -257,6 +305,25 @@ body {
   font-size: 0.75rem;
 }
 
+.avatar.avatar-xs {
+  width: 18px;
+  height: 18px;
+  font-size: 0.58rem;
+}
+
+.avatar.avatar-sm {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  font-size: 0.62rem;
+}
+
+.avatar.avatar-empty {
+  background-color: transparent;
+  border: 1px dashed var(--text-secondary);
+  color: var(--text-secondary);
+}
+
 .user-name {
   font-size: 0.82rem;
   font-weight: 600;
@@ -272,6 +339,20 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.board-placeholder {
+  margin: auto;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.board-hint {
+  margin-top: 6px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
 }
 
 .board-header-top {
@@ -296,6 +377,9 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  /* on a narrow screen the buttons go below the title as a whole, instead of squeezing it */
+  flex-wrap: wrap;
+  gap: 10px 16px;
 }
 
 .board-title-row h1 {
@@ -314,6 +398,29 @@ body {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.sort-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sort-label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.sort-control .edit-select {
+  width: auto;
+}
+
+.sort-dir {
+  white-space: nowrap;
 }
 
 .btn-secondary {
@@ -370,6 +477,14 @@ body {
   flex-direction: column;
   height: fit-content;
   max-height: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+
+/* a card is being dragged over this column */
+.kanban-column.drag-over {
+  border-color: var(--drop-color);
+  box-shadow: 0 0 0 3px var(--drop-ring);
+  background-color: color-mix(in srgb, var(--drop-color) 6%, var(--bg-card));
 }
 
 .column-header {
@@ -431,21 +546,106 @@ body {
   flex-direction: column;
   gap: 10px;
   min-height: 100px;
+  border-radius: 6px;
+}
+
+/* the dragged card would land in this empty column */
+.column-cards.drop-empty {
+  outline: 2px dashed var(--drop-color);
+  outline-offset: -6px;
 }
 
 .kanban-card {
+  position: relative; /* for the drop line */
   background-color: var(--bg-main);
   border: 1px solid var(--border-color);
   border-radius: 6px;
   padding: 10px 12px;
   cursor: grab;
   text-align: left;
-  transition: box-shadow 0.2s, transform 0.1s;
+  transition: box-shadow 0.2s, transform 0.1s, opacity 0.15s;
+}
+
+.kanban-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.kanban-card:focus-visible {
+  outline: 2px solid var(--accent-green);
+  outline-offset: 1px;
 }
 
 .kanban-card:active {
   cursor: grabbing;
   transform: scale(0.98);
+}
+
+.kanban-card.read-only,
+.kanban-card.read-only:active {
+  cursor: pointer;
+  transform: none;
+}
+
+/* the background color chosen for the card: a tint that works in the light and the dark theme, and a stripe */
+.kanban-card.has-color {
+  background-color: color-mix(in srgb, var(--card-color) 18%, var(--bg-main));
+  border-color: color-mix(in srgb, var(--card-color) 45%, var(--border-color));
+  box-shadow: inset 4px 0 0 var(--card-color);
+}
+
+.kanban-card.has-color:hover {
+  box-shadow: inset 4px 0 0 var(--card-color), 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* the card being dragged */
+.kanban-card.dragging {
+  opacity: 0.4;
+  border-style: dashed;
+  border-color: var(--drop-color);
+}
+
+/* where the dragged card will land: a line in the gap above (or, at the end of a column, below) a card */
+.kanban-card.drop-before::before,
+.kanban-card.drop-after::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 3px;
+  border-radius: 2px;
+  background-color: var(--drop-color);
+  box-shadow: 0 0 0 2px var(--drop-ring);
+  pointer-events: none;
+}
+
+.kanban-card.drop-before::before {
+  top: -8px;
+}
+
+.kanban-card.drop-after::after {
+  bottom: -8px;
+}
+
+/* a card that has just moved (or that another user has just changed) lights up for a moment */
+.kanban-card.just-moved {
+  outline: 3px solid transparent;
+  outline-offset: 1px;
+  animation: card-flash 1.2s ease-out;
+}
+
+@keyframes card-flash {
+  0%, 25% {
+    outline-color: var(--drop-color);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kanban-card.just-moved {
+    animation: none;
+  }
 }
 
 .card-top {
@@ -463,11 +663,16 @@ body {
   overflow-wrap: anywhere;
 }
 
-.card-comment {
+.card-description {
   font-size: 0.78rem;
   color: var(--text-secondary);
   margin-bottom: 8px;
   overflow-wrap: anywhere;
+}
+
+.card-date.overdue,
+.overdue {
+  color: var(--danger);
 }
 
 .card-tags {
@@ -498,6 +703,44 @@ body {
 .card-footer-left {
   display: flex;
   align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.card-assignee {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.card-assignee-none {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+/* sorted by assignee with this person chosen: their name stands out on their cards */
+.person-focused .avatar {
+  box-shadow: 0 0 0 2px var(--drop-color);
+}
+
+.person-focused .card-assignee {
+  color: var(--drop-color);
+  font-weight: 700;
+}
+
+.sort-control .edit-select.sort-person {
+  max-width: 190px;
+}
+
+.card-date,
+.card-comments {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.card-footer {
   gap: 6px;
 }
 
@@ -538,13 +781,6 @@ body {
 
 .dropdown-item.delete {
   color: #ef4444;
-}
-
-.edit-card-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px;
 }
 
 .edit-input, .edit-select {
@@ -592,12 +828,9 @@ body {
   cursor: pointer;
 }
 
-.add-task-inline {
-  background-color: var(--bg-main);
-  border: 1px dashed var(--accent-green);
-  border-radius: 6px;
-  padding: 10px;
-  margin-bottom: 8px;
+.btn-sm-cancel.btn-danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border-color));
 }
 
 .form-row {

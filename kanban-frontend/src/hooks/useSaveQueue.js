@@ -12,14 +12,14 @@ import { api } from '../api';
  * enqueue(job) puts any other job into the same queue: live updates use it, so a read from the server
  * never shows an older state than the one we have just sent.
  */
-export function useSaveQueue({ board, setBoard, setError }) {
+export function useSaveQueue({ boardId, setBoard, setError }) {
     const queue = useRef(Promise.resolve());
 
     const enqueue = useCallback((job) => {
         queue.current = queue.current.then(job).catch(() => {});
     }, []);
 
-    // onSaved gets the answer of the server (used for new cards)
+    // onSaved gets the answer of the server (used for new cards and edited cards)
     const send = (action, onSaved) => {
         enqueue(async () => {
             try {
@@ -27,8 +27,9 @@ export function useSaveQueue({ board, setBoard, setError }) {
                 if (onSaved) onSaved(result);
             } catch (err) {
                 setError(err.message);
+                if (!boardId) return;
                 try {
-                    setBoard(await api.board(board.id));
+                    setBoard(await api.board(boardId));
                 } catch {
                     /* the screen stays as it is; the message says what went wrong */
                 }

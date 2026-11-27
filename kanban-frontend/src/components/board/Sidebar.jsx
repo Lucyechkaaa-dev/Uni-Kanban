@@ -1,10 +1,34 @@
-import { initials } from '../../utils';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { MAX_BOARD_NAME_LENGTH } from '../../constants';
+import { boardPath, initials, isBlank } from '../../utils';
 import BrandIcon from '../common/BrandIcon';
 
-/** Left panel: the logo, the list of boards (mine and shared with me) and the logged-in user with the logout button. */
-export default function Sidebar({ user, boards, boardId, onSelectBoard, onLogout }) {
+/**
+ * Left panel: the logo, the list of boards (mine, with "+" for a new one, and the ones shared with me)
+ * and the logged-in user with the logout button. Every board is a link to its own address.
+ * onCreateBoard(name) resolves with true when the board was created.
+ */
+export default function Sidebar({ user, boards, boardId, onCreateBoard, onLogout }) {
     const mine = boards.filter((b) => b.owned);
     const shared = boards.filter((b) => !b.owned);
+    const [creating, setCreating] = useState(false);
+    const [name, setName] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const stopCreating = () => {
+        setCreating(false);
+        setName('');
+    };
+
+    const submit = async (e) => {
+        e.preventDefault();
+        if (isBlank(name) || busy) return;
+        setBusy(true);
+        const created = await onCreateBoard(name.trim());
+        setBusy(false);
+        if (created) stopCreating();
+    };
 
     return (
         <aside className="sidebar">
@@ -19,26 +43,60 @@ export default function Sidebar({ user, boards, boardId, onSelectBoard, onLogout
                     <span>🏠</span> Overview
                 </div>
                 <div className="board-switcher">
-                    <div className="user-role">My boards</div>
-                    {mine.map((b) => (
-                        <div
-                            key={b.id}
-                            className={`nav-item ${b.id === boardId ? 'active' : ''}`}
-                            onClick={() => onSelectBoard(b.id)}
+                    <div className="sidebar-section-title">
+                        <span className="user-role">My boards</span>
+                        <button
+                            type="button"
+                            className="icon-btn"
+                            title="New board"
+                            aria-label="New board"
+                            aria-expanded={creating}
+                            onClick={() => (creating ? stopCreating() : setCreating(true))}
                         >
-                            <span>📋</span> {b.name}
-                        </div>
-                    ))}
-                    {shared.length > 0 && <div className="user-role">Shared with me</div>}
-                    {shared.map((b) => (
-                        <div
+                            +
+                        </button>
+                    </div>
+                    {creating && (
+                        <form className="new-board-form" onSubmit={submit}>
+                            <input
+                                className="edit-input"
+                                aria-label="Name of the new board"
+                                placeholder="Board name"
+                                maxLength={MAX_BOARD_NAME_LENGTH}
+                                autoFocus
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Escape') stopCreating();
+                                }}
+                            />
+                            <div className="edit-actions">
+                                <button type="button" className="btn-sm-cancel" onClick={stopCreating}>Cancel</button>
+                                <button type="submit" className="btn-sm-save" disabled={busy || isBlank(name)}>Create</button>
+                            </div>
+                        </form>
+                    )}
+                    {mine.map((b) => (
+                        <Link
                             key={b.id}
+                            to={boardPath(b.id)}
                             className={`nav-item ${b.id === boardId ? 'active' : ''}`}
-                            onClick={() => onSelectBoard(b.id)}
+                            aria-current={b.id === boardId ? 'page' : undefined}
+                        >
+                            <span>📋</span> <span className="nav-item-text">{b.name}</span>
+                        </Link>
+                    ))}
+                    {shared.length > 0 && <div className="user-role sidebar-group">Shared with me</div>}
+                    {shared.map((b) => (
+                        <Link
+                            key={b.id}
+                            to={boardPath(b.id)}
+                            className={`nav-item ${b.id === boardId ? 'active' : ''}`}
+                            aria-current={b.id === boardId ? 'page' : undefined}
                             title={`${b.ownerName ?? ''} · ${b.role}`}
                         >
-                            <span>👥</span> {b.name}
-                        </div>
+                            <span>👥</span> <span className="nav-item-text">{b.name}</span>
+                        </Link>
                     ))}
                 </div>
             </div>

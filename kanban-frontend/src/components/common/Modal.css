@@ -1,0 +1,488 @@
+/* The dialog of a card (view, edit, create) and its parts. Uses the theme variables from App.css. */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 6vh 16px 16px;
+    overflow-y: auto;
+    z-index: 1000;
+}
+
+.modal {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    width: 100%;
+    max-width: 520px;
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    text-align: left;
+}
+
+.modal.modal-wide {
+    max-width: 640px;
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.modal-header-text {
+    min-width: 0;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+}
+
+.modal-title {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--text-primary);
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.modal .btn-sm-save,
+.modal .btn-sm-cancel {
+    padding: 6px 14px;
+    font-size: 0.8rem;
+}
+
+.modal .board-error {
+    margin: 0;
+}
+
+.task-code {
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+/* ---- the form ---- */
+
+.task-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    flex: 1;
+}
+
+.field-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.field-required {
+    color: var(--danger);
+}
+
+.field-row {
+    display: flex;
+    gap: 12px;
+}
+
+.field-hint {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.task-form textarea.edit-input,
+.comment-form textarea.edit-input {
+    resize: vertical;
+    font-family: inherit;
+    line-height: 1.4;
+}
+
+@media (max-width: 520px) {
+    .field-row {
+        flex-direction: column;
+    }
+}
+
+/* ---- tags of a card ---- */
+
+.tag-picker {
+    position: relative;
+}
+
+.tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding-right: 2px;
+}
+
+.tag-remove {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.85rem;
+    line-height: 1;
+    padding: 0 3px;
+    border-radius: 3px;
+}
+
+.tag-remove:hover {
+    color: var(--danger);
+}
+
+.tag-add {
+    width: 24px;
+    height: 22px;
+    border: 1px dashed var(--text-secondary);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 0.95rem;
+    line-height: 1;
+}
+
+.tag-add:hover:not(:disabled) {
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.tag-add:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* opens inside the form (it pushes the next fields down instead of covering them) */
+.tag-popover {
+    margin-top: 8px;
+    width: min(100%, 320px);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    padding: 8px;
+}
+
+/* the fixed '#' in front of a new tag: part of the field, but not editable */
+.tag-input {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background: var(--input-bg);
+    padding-left: 8px;
+}
+
+.tag-input:focus-within {
+    border-color: var(--accent-green);
+    box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.tag-prefix {
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 0.85rem;
+    user-select: none;
+}
+
+.tag-input-field {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    padding: 6px 8px 6px 1px;
+}
+
+.tag-options {
+    list-style: none;
+    margin-top: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+}
+
+.tag-option {
+    display: flex;
+    align-items: center;
+}
+
+.tag-option-name,
+.tag-option-create {
+    flex: 1;
+    text-align: left;
+    background: none;
+    border: none;
+    border-radius: 4px;
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 0.82rem;
+    padding: 6px 8px;
+}
+
+.tag-option-name:hover,
+.tag-option-create:hover {
+    background: var(--tag-bg);
+}
+
+.tag-option-create {
+    width: 100%;
+    color: var(--accent-green);
+}
+
+[data-theme="dark"] .tag-option-create {
+    color: #4ade80;
+}
+
+.tag-option-delete {
+    background: none;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    padding: 4px 6px;
+    opacity: 0.45;
+}
+
+.tag-option-delete:hover {
+    opacity: 1;
+    background: var(--tag-bg);
+}
+
+.tag-options-empty {
+    padding: 6px 8px;
+}
+
+/* ---- color of a card ---- */
+
+.color-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.color-swatch {
+    position: relative;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-card);
+    box-shadow: 0 0 0 1px var(--border-color);
+    cursor: pointer;
+    padding: 0;
+}
+
+.color-swatch.selected {
+    box-shadow: 0 0 0 2px var(--text-primary);
+}
+
+.color-swatch:focus-visible {
+    outline: 2px solid var(--accent-green);
+    outline-offset: 2px;
+}
+
+/* "no color": a crossed circle */
+.color-none {
+    background: linear-gradient(135deg, transparent 45%, var(--danger) 45%, var(--danger) 55%, transparent 55%), var(--bg-main);
+}
+
+/* "any color": a rainbow until a color is picked; the real <input type=color> lies invisibly on top */
+.color-custom {
+    background: conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #a855f7, #ef4444);
+    overflow: hidden;
+}
+
+.color-custom input[type="color"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+}
+
+.color-custom:focus-within {
+    outline: 2px solid var(--accent-green);
+    outline-offset: 2px;
+}
+
+/* ---- a card, read only ---- */
+
+.task-details {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.task-details-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.task-details-title h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+}
+
+.task-color-dot {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    margin-top: 6px;
+    border-radius: 50%;
+    background-color: var(--card-color);
+}
+
+.task-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px 16px;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-main);
+}
+
+.task-meta dt {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+}
+
+.task-meta dd {
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.task-assignee {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.section-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+}
+
+.task-description {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* ---- comments ---- */
+
+.comments {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-color);
+}
+
+.comment-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.comment {
+    display: flex;
+    gap: 10px;
+}
+
+.comment-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.comment-meta {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.comment-author {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.comment-delete {
+    margin-left: auto;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.72rem;
+}
+
+.comment-delete:hover {
+    color: var(--danger);
+    text-decoration: underline;
+}
+
+.comment-text {
+    margin: 3px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    font-size: 0.85rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
