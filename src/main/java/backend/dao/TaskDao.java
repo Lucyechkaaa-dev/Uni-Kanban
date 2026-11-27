@@ -8,8 +8,10 @@ import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 
 @Log4j2
@@ -23,7 +25,7 @@ public class TaskDao {
 			Task task = session.createQuery(
 							"select t from Task t left join fetch t.userOwner left join fetch t.taskListParent l "
 									+ "left join fetch l.board b left join fetch b.user left join fetch b.team "
-									+ "where t.id = :id",
+									+ "left join fetch t.tags where t.id = :id",
 							Task.class)
 					.setParameter("id", id)
 					.uniqueResult();
@@ -86,6 +88,10 @@ public class TaskDao {
 			tx = session.beginTransaction();
 			Task task = session.find(Task.class, id);
 			if (task != null) {
+				// the database deletes them too (ON DELETE CASCADE); done here as well so the order never matters
+				session.createMutationQuery("delete from TaskComment c where c.task.id = :id")
+						.setParameter("id", id)
+						.executeUpdate();
 				session.remove(task);
 				tx.commit();
 				log.info("Task deleted with id: {}", id);
@@ -129,9 +135,47 @@ public class TaskDao {
 		try (Session session = HibernateFactory.getSessionFactory().openSession()) {
 			return session.createQuery(
 							"select t from Task t left join fetch t.userOwner join fetch t.taskListParent l "
+									+ "left join fetch t.tags "
 									+ "where l.board.id = :boardId order by l.position asc, t.position asc, t.id asc", Task.class)
 					.setParameter("boardId", boardId)
 					.list();
+		}
+	}
+
+	/**
+	 * Puts the card into the column at the given place (0 = on top, counted without the card itself;
+	 * below 0 or past the end = the last place) and numbers the cards of that column 0, 1, 2 ... again,
+	 * so the stored order is exactly the order the user sees. One transaction.
+	 */
+	public void moveTo(UUID taskId, UUID targetListId, int index) {
+		Transaction tx = null;
+		try (Session session = HibernateFactory.getSessionFactory().openSession()) {
+			tx = session.beginTransaction();
+			Task task = session.find(Task.class, taskId);
+			TaskList target = session.find(TaskList.class, targetListId);
+			if (task == null || target == null) {
+				throw new NoSuchElementException(task == null
+						? "Task not found with id: " + taskId
+						: "TaskList not found with id: " + targetListId);
+			}
+			List<Task> column = new ArrayList<>(session.createQuery(
+							"from Task t where t.taskListParent.id = :listId and t.id <> :taskId "
+									+ "order by t.position asc, t.id asc", Task.class)
+					.setParameter("listId", targetListId)
+					.setParameter("taskId", taskId)
+					.list());
+			int place = index < 0 || index > column.size() ? column.size() : index;
+			column.add(place, task);
+			task.setTaskListParent(target);
+			for (int i = 0; i < column.size(); i++) {
+				column.get(i).setPosition(i); // only the rows whose number really changed are written
+			}
+			tx.commit();
+			log.info("Task {} moved to list {} at place {}", taskId, targetListId, place);
+		} catch (Exception e) {
+			if (tx != null && tx.isActive()) tx.rollback();
+			log.error("Task move failed for id: {}", taskId, e);
+			throw e;
 		}
 	}
 	public int nextPositionInList(UUID taskListId) {

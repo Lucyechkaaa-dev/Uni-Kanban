@@ -4,6 +4,7 @@ import backend.services.InvalidCredentialsException;
 import controllers.ApiDtos.ErrorResponse;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -46,7 +47,13 @@ public class ApiExceptionHandler {
         return reply(HttpStatus.BAD_REQUEST, "Malformed request body");
     }
 
+    /**
+     * Always JSON. The live-update endpoint is a text/event-stream, and without an explicit type the
+     * error body would be written in that format, which fails (see BoardEventsController).
+     */
     private static ResponseEntity<ErrorResponse> reply(HttpStatus status, String message) {
-        return ResponseEntity.status(status).body(new ErrorResponse(message));
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorResponse(message));
     }
 }

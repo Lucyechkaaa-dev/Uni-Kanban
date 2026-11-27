@@ -51,13 +51,17 @@ public class BoardEvents {
         return emitter;
     }
 
-    /** Tells everyone watching the board about a change. Safe to call from any thread. */
+    /**
+     * Tells everyone watching the board about a change. Safe to call from any thread.
+     * A change without a source gets the browser tab of the current request (see RequestSource).
+     */
     public void publish(UUID boardId, BoardChange change) {
         if (boardId == null || change == null) return;
         Set<SseEmitter> watchers = subscribers.get(boardId);
         if (watchers == null) return;
+        BoardChange stamped = change.source() == null ? change.withSource(RequestSource.current()) : change;
         for (SseEmitter emitter : watchers) {
-            send(boardId, emitter, SseEmitter.event().name(CHANGE).data(change, MediaType.APPLICATION_JSON));
+            send(boardId, emitter, SseEmitter.event().name(CHANGE).data(stamped, MediaType.APPLICATION_JSON));
         }
     }
 

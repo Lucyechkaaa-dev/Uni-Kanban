@@ -142,6 +142,10 @@ public class UserDao{
 		session.createMutationQuery("update Task t set t.userOwner = null where t.userOwner.id = :id")
 				.setParameter("id", userId)
 				.executeUpdate();
+		// his comments stay, without an author (the database would do the same: ON DELETE SET NULL)
+		session.createMutationQuery("update TaskComment c set c.author = null where c.author.id = :id")
+				.setParameter("id", userId)
+				.executeUpdate();
 	}
 
 	/**

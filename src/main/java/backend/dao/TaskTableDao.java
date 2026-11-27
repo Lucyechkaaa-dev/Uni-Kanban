@@ -104,11 +104,12 @@ public class TaskTableDao {
 		}
 	}
 
+	/** The boards the user owns, by name (the list in the left panel keeps its order). */
 	public List<Board> findByUserId(UUID userId) {
 		if (userId == null) return Collections.emptyList();
 		try (Session session = HibernateFactory.getSessionFactory().openSession()) {
 			return session.createQuery(
-							"select distinct b from Board b where b.user.id = :userId", Board.class)
+							"select b from Board b where b.user.id = :userId order by lower(b.name) asc, b.id asc", Board.class)
 					.setParameter("userId", userId)
 					.list();
 		}

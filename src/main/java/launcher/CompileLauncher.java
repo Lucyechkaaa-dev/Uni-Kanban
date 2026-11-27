@@ -2,6 +2,7 @@ package launcher;
 
 import backend.config.Config;
 import backend.config.Env;
+import backend.dao.LegacyTagMigration;
 import backend.ui.ConsoleMenu;
 import backend.utils.HibernateFactory;
 import lombok.AccessLevel;
@@ -23,6 +24,12 @@ public class CompileLauncher {
 		printBanner(Env.getConfig());
 		HibernateFactory.getSessionFactory();
 		Runtime.getRuntime().addShutdownHook(new Thread(HibernateFactory::shutdown));
+		try {
+			LegacyTagMigration.run();
+		} catch (RuntimeException e) {
+			// the board works without it; the old tags are simply not shown until the next start
+			log.error("Old card tags were not moved", e);
+		}
 		ConfigurableApplicationContext context = SpringApplication.run(Main.class, args);
 		try {
 			context.getBean(ConsoleMenu.class).init();

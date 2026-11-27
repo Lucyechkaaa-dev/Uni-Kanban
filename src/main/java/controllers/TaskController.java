@@ -4,6 +4,8 @@ import backend.models.task.Priority;
 import backend.models.task.Task;
 import backend.security.AuthInterceptor;
 import backend.services.Access;
+import backend.services.CommentService;
+import backend.services.TaskFields;
 import backend.services.TaskService;
 import controllers.ApiDtos.MoveRequest;
 import controllers.ApiDtos.TaskDto;
@@ -21,9 +23,11 @@ import java.util.UUID;
 public class TaskController {
 
     private final TaskService tasks;
+    private final CommentService comments;
 
-    public TaskController(TaskService tasks) {
+    public TaskController(TaskService tasks, CommentService comments) {
         this.tasks = tasks;
+        this.comments = comments;
     }
 
     /** One card as it is stored now, for a live update. A card the user cannot see, or that is gone, is 404. */
@@ -38,7 +42,7 @@ public class TaskController {
         if (tasks.accessLevel(boardId, userId) == Access.NONE) {
             throw new NoSuchElementException("Task not found with id: " + id);
         }
-        return TaskDto.of(task);
+        return dto(task);
     }
 
     @PostMapping("/columns/{columnId}/tasks")
@@ -46,30 +50,27 @@ public class TaskController {
     public TaskDto create(@PathVariable("columnId") UUID columnId,
                           @RequestBody TaskRequest body,
                           @RequestAttribute(AuthInterceptor.USER_ID) UUID userId) {
-        Task created = tasks.createTask(body.title(), body.description(), parsePriority(body.priority()),
-                body.tag(), body.dueDate(), body.assigneeId(), columnId, userId);
-        return TaskDto.of(created);
+        return TaskDto.of(tasks.createTask(fields(body), columnId, userId), 0);
     }
 
-    /** Replaces title, description, priority, tag and due date. The column is changed by /move, not here. */
+    /**
+     * Replaces title, description, priority, tags, color, due date and assignee (no assigneeId = nobody).
+     * The column is changed by /move, not here.
+     */
     @PutMapping("/tasks/{id}")
     public TaskDto update(@PathVariable("id") UUID id,
                           @RequestBody TaskRequest body,
                           @RequestAttribute(AuthInterceptor.USER_ID) UUID userId) {
-        Task changes = new Task(body.title(), body.description());
-        changes.setId(id);
-        changes.setPriority(parsePriority(body.priority())); // null = keep the old one
-        changes.setTag(body.tag());
-        changes.setDueDate(body.dueDate());
-        return TaskDto.of(tasks.updateTask(changes, userId));
+        return dto(tasks.updateTask(id, fields(body), userId));
     }
 
+    /** To another column or to another place in the same column (see MoveRequest). */
     @PutMapping("/tasks/{id}/move")
     public TaskDto move(@PathVariable("id") UUID id,
                         @RequestBody MoveRequest body,
                         @RequestAttribute(AuthInterceptor.USER_ID) UUID userId) {
         int position = body.position() != null ? body.position() : -1; // -1 = to the end of the column
-        return TaskDto.of(tasks.moveTask(id, body.columnId(), position, userId));
+        return dto(tasks.moveTask(id, body.columnId(), position, userId));
     }
 
     @DeleteMapping("/tasks/{id}")
@@ -79,6 +80,15 @@ public class TaskController {
         if (!tasks.deleteTask(id, userId)) {
             throw new NoSuchElementException("Task not found with id: " + id);
         }
+    }
+
+    private TaskDto dto(Task task) {
+        return TaskDto.of(task, comments.countByTask(task.getId()));
+    }
+
+    private static TaskFields fields(TaskRequest body) {
+        return new TaskFields(body.title(), body.description(), parsePriority(body.priority()), body.tags(),
+                body.dueDate(), body.assigneeId(), body.color());
     }
 
     private static Priority parsePriority(String value) {

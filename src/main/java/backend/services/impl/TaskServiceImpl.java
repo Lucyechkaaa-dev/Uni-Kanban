@@ -2,7 +2,7 @@ package backend.services.impl;
 
 import backend.dao.*;
 import backend.models.task.Board;
-import backend.models.task.Priority;
+import backend.models.task.BoardTag;
 import backend.models.task.Task;
 import backend.models.task.TaskList;
 import backend.models.team.UserTeam;
@@ -10,14 +10,15 @@ import backend.models.user.User;
 import backend.services.Access;
 import backend.services.BoardChange;
 import backend.services.BoardEvents;
+import backend.services.TaskFields;
 import backend.services.TaskService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Log4j2
 @Service
@@ -29,20 +30,30 @@ public class TaskServiceImpl implements TaskService{
 	private final TaskTableDao taskTableDao;
 	private final UserDao userDao;
 	private final UserTeamDao userTeamDao;
+	private final BoardTagDao boardTagDao;
 	private final BoardEvents events;
 
-	private static final int MAX_TAG_LENGTH = 32; // the tag column is varchar(32)
+	static final int MAX_BOARD_NAME_LENGTH = 100;
+	static final int MAX_TAGS_PER_CARD = 10;
+	private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
 	// ==================== Task Table Operations ====================
 
 	@Override
 	public Board createTable(String name, UUID userId) {
-		validateNotBlank(name, "Table name cannot be empty");
+		return createBoard(name, null, userId);
+	}
+
+	@Override
+	public Board createBoard(String name, String description, UUID userId) {
+		String cleanName = cleanBoardName(name, "Board name cannot be empty");
 		User user = getUserOrThrow(userId);
-		Board table = new Board(name.trim(), user);
-		taskTableDao.save(table);
-		log.info("Created TaskTable '{}' (id={}) for user {}", table.getName(), table.getId(), userId);
-		return table;
+		Board board = new Board(cleanName, user);
+		board.setDescription(description == null || description.isBlank() ? null : description.trim());
+		board.addDefaultColumns(); // Board -> TaskList is cascaded: one save writes the columns too
+		taskTableDao.save(board);
+		log.info("Created board '{}' (id={}) for user {}", board.getName(), board.getId(), userId);
+		return board;
 	}
 
 	@Override
@@ -67,10 +78,10 @@ public class TaskServiceImpl implements TaskService{
 
 	@Override
 	public Board renameTable(UUID tableId, String newName, UUID operatorId) {
-		validateNotBlank(newName, "New table name cannot be empty");
+		String cleanName = cleanBoardName(newName, "New table name cannot be empty");
 		Board table = getTable(tableId);
 		require(Access.MANAGE, table, operatorId);
-		table.setName(newName.trim());
+		table.setName(cleanName);
 		taskTableDao.update(table);
 		publish(table);
 		log.info("Renamed TaskTable id={} to '{}' by operator {}", tableId, table.getName(), operatorId);
@@ -102,6 +113,28 @@ public class TaskServiceImpl implements TaskService{
 		return accessOf(getTable(tableId), userId);
 	}
 
+	// ==================== Tags of a board ====================
+
+	@Override
+	public List<BoardTag> findTags(UUID boardId) {
+		return boardTagDao.findByBoardId(boardId);
+	}
+
+	@Override
+	public boolean deleteTag(UUID boardId, String name, UUID operatorId) {
+		Board board = getTable(boardId);
+		require(Access.EDIT, board, operatorId);
+		String clean = BoardTag.normalize(name);
+		if (clean == null) {
+			throw new IllegalArgumentException("Tag name is required");
+		}
+		boolean deleted = boardTagDao.delete(boardId, clean);
+		if (deleted) {
+			publish(board, operatorId);
+			log.info("Deleted tag '{}' of board {} by operator {}", clean, boardId, operatorId);
+		}
+		return deleted;
+	}
 
 	// ==================== Task List Operations ====================
 
@@ -164,30 +197,34 @@ public class TaskServiceImpl implements TaskService{
 
 	@Override
 	public Task createTask(String title, String description, UUID assigneeId, UUID listId, UUID operatorId) {
-		return createTask(title, description, null, null, null, assigneeId, listId, operatorId);
+		return createTask(new TaskFields(title, description, null, null, null, assigneeId, null), listId, operatorId);
 	}
 
 	@Override
-	public Task createTask(String title, String description, Priority priority, String tag, LocalDate dueDate,
-						   UUID assigneeId, UUID listId, UUID operatorId) {
-		validateNotBlank(title, "Task title cannot be empty");
-		String cleanTag = cleanTag(tag);
+	public Task createTask(TaskFields fields, UUID listId, UUID operatorId) {
+		Objects.requireNonNull(fields, "Task fields cannot be null");
+		validateNotBlank(fields.title(), "Task title cannot be empty");
+		List<String> tags = cleanTags(fields.tags());
+		String color = cleanColor(fields.color());
 		TaskList list = getList(listId);
-		require(Access.EDIT, list.getBoard(), operatorId);
-		User assignee = assigneeId != null ? getUserOrThrow(assigneeId) : null;
+		Board board = list.getBoard();
+		require(Access.EDIT, board, operatorId);
+		User assignee = fields.assigneeId() != null ? getUserOrThrow(fields.assigneeId()) : null;
 		if (assignee != null) {
-			requireCanBeAssigned(list.getBoard(), assignee.getId());
+			requireCanBeAssigned(board, assignee.getId());
 		}
+		BoardTagDao.EnsureResult boardTags = boardTagDao.ensure(board.getId(), tags);
 
-		Task task = new Task(title.trim(), description != null ? description.trim() : null, assignee, list);
-		if (priority != null) {
-			task.setPriority(priority);
+		Task task = new Task(fields.title().trim(), cleanDescription(fields.description()), assignee, list);
+		if (fields.priority() != null) {
+			task.setPriority(fields.priority());
 		}
-		task.setTag(cleanTag);
-		task.setDueDate(dueDate);
+		task.setTags(new ArrayList<>(boardTags.names()));
+		task.setColor(color);
+		task.setDueDate(fields.dueDate());
 		// number and position are assigned inside the same transaction as the insert
 		taskDao.saveInList(task);
-		publishTask(list.getBoard(), task.getId(), operatorId);
+		publishCard(board, task.getId(), operatorId, boardTags.added());
 		log.info("Created Task '{}' (id={}) by operator {}", task.getTitle(), task.getId(), operatorId);
 		return task;
 	}
@@ -246,27 +283,44 @@ public class TaskServiceImpl implements TaskService{
 	}
 
 	@Override
-	public Task updateTask(Task task, UUID operatorId) {
-		Objects.requireNonNull(task, "Task cannot be null");
-		if (task.getId() == null) {
+	public Task updateTask(UUID id, TaskFields fields, UUID operatorId) {
+		Objects.requireNonNull(fields, "Task fields cannot be null");
+		if (id == null) {
 			throw new IllegalArgumentException("Task ID cannot be null when updating");
 		}
-		validateNotBlank(task.getTitle(), "Task title cannot be empty");
+		validateNotBlank(fields.title(), "Task title cannot be empty");
+		List<String> tags = cleanTags(fields.tags());
+		String color = cleanColor(fields.color());
 
 		// access is checked against the card as it is stored, and only the editable fields are copied:
 		// the caller cannot move the card to another column or board through this method
-		Task stored = getTask(task.getId());
+		Task stored = getTask(id);
 		requireOnTask(Access.EDIT, stored, operatorId);
+		Board board = boardOf(stored);
 
-		stored.setTitle(task.getTitle().trim());
-		stored.setDescription(task.getDescription() != null ? task.getDescription().trim() : null);
-		if (task.getPriority() != null) {
-			stored.setPriority(task.getPriority());
+		// the assignee is checked only when it changes: a card may stay with someone who has lost the access since
+		UUID currentAssignee = stored.getUserOwner() != null ? stored.getUserOwner().getId() : null;
+		if (!Objects.equals(currentAssignee, fields.assigneeId())) {
+			User assignee = fields.assigneeId() != null ? getUserOrThrow(fields.assigneeId()) : null;
+			if (assignee != null && board != null) {
+				requireCanBeAssigned(board, assignee.getId());
+			}
+			stored.setUserOwner(assignee);
 		}
-		stored.setTag(cleanTag(task.getTag()));
-		stored.setDueDate(task.getDueDate());
+		BoardTagDao.EnsureResult boardTags = board != null
+				? boardTagDao.ensure(board.getId(), tags)
+				: new BoardTagDao.EnsureResult(tags, false);
+
+		stored.setTitle(fields.title().trim());
+		stored.setDescription(cleanDescription(fields.description()));
+		if (fields.priority() != null) {
+			stored.setPriority(fields.priority());
+		}
+		stored.setTags(new ArrayList<>(boardTags.names()));
+		stored.setColor(color);
+		stored.setDueDate(fields.dueDate());
 		taskDao.update(stored);
-		publishTask(boardOf(stored), stored.getId(), operatorId);
+		publishCard(board, stored.getId(), operatorId, boardTags.added());
 		log.info("Updated Task entity id={} by operator {}", stored.getId(), operatorId);
 		return stored;
 	}
@@ -311,16 +365,11 @@ public class TaskServiceImpl implements TaskService{
 			throw new IllegalArgumentException("A card cannot be moved to a column of another board");
 		}
 
-		task.setTaskListParent(targetList);
-		if (position >= 0) {
-			task.setPosition(position);
-		} else {
-			task.setPosition(taskDao.nextPositionInList(targetList.getId()));
-		}
-		taskDao.update(task);
-		publishTask(targetList.getBoard(), taskId, operatorId);
-		log.info("Moved Task id={} to List id={} at position {} by operator {}", taskId, targetListId, task.getPosition(), operatorId);
-		return task;
+		taskDao.moveTo(taskId, targetListId, position);
+		publishMove(targetList.getBoard(), taskId, operatorId);
+		Task moved = getTask(taskId);
+		log.info("Moved Task id={} to List id={} at position {} by operator {}", taskId, targetListId, moved.getPosition(), operatorId);
+		return moved;
 	}
 
 	@Override
@@ -329,12 +378,10 @@ public class TaskServiceImpl implements TaskService{
 			throw new IllegalArgumentException("Position must be non-negative: " + newPosition);
 		}
 		Task task = getTask(taskId);
-		requireOnTask(Access.EDIT, task, operatorId);
-		task.setPosition(newPosition);
-		taskDao.update(task);
-		publishTask(boardOf(task), taskId, operatorId);
-		log.info("Reordered Task id={} to position {} by operator {}", taskId, newPosition, operatorId);
-		return task;
+		if (task.getTaskListParent() == null) {
+			throw new IllegalArgumentException("Task " + taskId + " is not in a column");
+		}
+		return moveTask(taskId, task.getTaskListParent().getId(), newPosition, operatorId);
 	}
 
 	@Override
@@ -408,10 +455,14 @@ public class TaskServiceImpl implements TaskService{
 		}
 	}
 
-	/** Tells everyone watching the board that its structure changed (columns, name). Called after the change is stored. */
+	/** Tells everyone watching the board that its structure changed (columns, name, tags). Called after the change is stored. */
 	private void publish(Board board) {
+		publish(board, null);
+	}
+
+	private void publish(Board board, UUID operatorId) {
 		if (board != null) {
-			events.publish(board.getId(), BoardChange.board(null));
+			events.publish(board.getId(), BoardChange.board(usernameOf(operatorId)));
 		}
 	}
 
@@ -419,6 +470,22 @@ public class TaskServiceImpl implements TaskService{
 	private void publishTask(Board board, UUID taskId, UUID operatorId) {
 		if (board != null) {
 			events.publish(board.getId(), BoardChange.task(taskId, usernameOf(operatorId)));
+		}
+	}
+
+	/** A saved card. If it brought new tags to the board, the others must read the whole board to get them. */
+	private void publishCard(Board board, UUID taskId, UUID operatorId, boolean boardGotNewTags) {
+		if (boardGotNewTags) {
+			publish(board, operatorId);
+		} else {
+			publishTask(board, taskId, operatorId);
+		}
+	}
+
+	/** A moved card changes the places of the cards around it, so the others reload the board. */
+	private void publishMove(Board board, UUID taskId, UUID operatorId) {
+		if (board != null) {
+			events.publish(board.getId(), BoardChange.move(taskId, usernameOf(operatorId)));
 		}
 	}
 
@@ -443,16 +510,55 @@ public class TaskServiceImpl implements TaskService{
 		return user;
 	}
 
-	/** Blank tag = no tag; a tag longer than the column is refused here, not by the database. */
-	private String cleanTag(String tag) {
-		if (tag == null || tag.isBlank()) {
+	/**
+	 * The tags as the card will keep them: each one normalized ("bug" -> "#bug"), blanks dropped, the same tag
+	 * written twice kept once. Too long tags and too many tags are refused here, not by the database.
+	 */
+	static List<String> cleanTags(List<String> raw) {
+		if (raw == null || raw.isEmpty()) {
+			return List.of();
+		}
+		Map<String, String> unique = new LinkedHashMap<>();
+		for (String value : raw) {
+			String name = BoardTag.normalize(value);
+			if (name == null) {
+				continue;
+			}
+			if (name.length() > BoardTag.MAX_NAME_LENGTH) {
+				throw new IllegalArgumentException("A tag must be at most " + BoardTag.MAX_NAME_LENGTH
+						+ " characters long, '#' included");
+			}
+			unique.putIfAbsent(BoardTag.key(name), name);
+		}
+		if (unique.size() > MAX_TAGS_PER_CARD) {
+			throw new IllegalArgumentException("A card can have at most " + MAX_TAGS_PER_CARD + " tags");
+		}
+		return List.copyOf(unique.values());
+	}
+
+	/** "#3B82F6" -> "#3b82f6"; blank = no color. Anything else is refused. */
+	static String cleanColor(String raw) {
+		if (raw == null || raw.isBlank()) {
 			return null;
 		}
-		String trimmed = tag.trim();
-		if (trimmed.length() > MAX_TAG_LENGTH) {
-			throw new IllegalArgumentException("Tag must be at most " + MAX_TAG_LENGTH + " characters long");
+		String color = raw.trim();
+		if (!COLOR.matcher(color).matches()) {
+			throw new IllegalArgumentException("Color must be written as #rrggbb, for example #3b82f6");
 		}
-		return trimmed;
+		return color.toLowerCase(Locale.ROOT);
+	}
+
+	private static String cleanDescription(String description) {
+		return description != null ? description.trim() : null;
+	}
+
+	private String cleanBoardName(String name, String emptyMessage) {
+		validateNotBlank(name, emptyMessage);
+		String clean = name.trim();
+		if (clean.length() > MAX_BOARD_NAME_LENGTH) {
+			throw new IllegalArgumentException("Board name must be at most " + MAX_BOARD_NAME_LENGTH + " characters long");
+		}
+		return clean;
 	}
 
 	private void validateNotBlank(String value, String message) {

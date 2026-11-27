@@ -3,9 +3,12 @@ package backend.models.task;
 import backend.models.user.User;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @AllArgsConstructor
@@ -41,8 +44,28 @@ public class Task{
 	@ColumnDefault("0")
 	private int number = 0;
 
-	@Column(length = 32)
-	private String tag;
+	/**
+	 * "#API", "#Bug" ... in the order they were added; a card may have none. Every name is also kept
+	 * in the tag list of its board (BoardTag), with the same spelling.
+	 */
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "task_tags", joinColumns = @JoinColumn(name = "task_id"))
+	@OrderColumn(name = "tag_order")
+	@Column(name = "tag", length = BoardTag.MAX_NAME_LENGTH, nullable = false)
+	@BatchSize(size = 64)
+	@EqualsAndHashCode.Exclude
+	private List<String> tags = new ArrayList<>();
+
+	/** The background of the card as "#3b82f6"; null = the default background. */
+	@Column(length = 7)
+	private String color;
+
+	/**
+	 * The single tag of the cards made before a card could have several (the old "tag" column).
+	 * LegacyTagMigration moves it into {@link #tags} once at startup; nothing else reads or writes it.
+	 */
+	@Column(name = "tag", length = BoardTag.MAX_NAME_LENGTH)
+	private String legacyTag;
 
 	@Column(name = "due_date")
 	private LocalDate dueDate;
